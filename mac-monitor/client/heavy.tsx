@@ -91,7 +91,7 @@ function Row({ theme, position, item, time, long = false, wide = false, names, w
 function Slot({ slots, title, now, ...context }: RowContext & { slots: HeavySlot[]; title?: string; now: number }) {
   const { theme } = context, c = theme.colors, turns = new Set(slots.flatMap(slot => slot.turns ?? []));
   const running = slots.flatMap(slot => slot.running ? [slot.running] : []), wide = slots.length > 1;
-  const items = slots.flatMap(orderedWaiting), unordered = slots.some(slot => slot.waiting.length && !slot.turns);
+  const items = slots.flatMap(orderedWaiting);
   const queued = (item: HeavyItem) => { const value = age(item, now); return value === null ? '—' : duration(value); };
   return <View>
     {title ? <Text style={{ color: c.foregroundMuted, fontWeight: '600', paddingTop: 8 }}>{title}</Text> : null}
@@ -99,7 +99,6 @@ function Slot({ slots, title, now, ...context }: RowContext & { slots: HeavySlot
       time={item.started === null ? '—' : duration(now / 1000 - item.started)}
       long={!dead(item) && item.started !== null && now / 1000 - item.started > LONG_RUN_SECONDS} />)
       : <Text style={{ color: c.foregroundMuted, paddingVertical: 6 }}>실행 중인 작업 없음</Text>}
-    {unordered ? <Text style={{ color: c.foregroundMuted, paddingVertical: 6 }}>실제 차례를 알 수 없어 등록 순서로 표시</Text> : null}
     {items.slice(0, SHOWN).map((item, index) => <Row key={`${item.id}:${index}`} {...context} wide={wide} position={item.id !== null && turns.has(item.id) ? `${index + 1}` : '·'} item={item} time={queued(item)} />)}
     {items.length > SHOWN ? <Text style={{ color: c.foregroundMuted, paddingTop: 6 }}>외 {items.length - SHOWN}건</Text> : null}
   </View>;
@@ -137,7 +136,7 @@ export function HeavyCard({ theme, hostId, navigation }: { theme: Theme; hostId:
       </View>
     </View>
     {data.queue ? <Slots theme={theme} hostId={hostId} navigation={navigation} slots={data.queue.slots} now={data.sampledAt} />
-      : <Text style={{ color: c.foregroundMuted }}>{data.status === 'unsupported' ? '이 기기의 yw-heavy가 현황 조회를 지원하지 않음 · 갱신 필요' : '대기열 확인 불가'}</Text>}
+      : <Text style={{ color: c.foregroundMuted }}>{data.status === 'unsupported' ? '이 기기의 yw-heavy가 현황 조회를 지원하지 않음' : '대기열 확인 불가'}</Text>}
   </Card>;
 }
 

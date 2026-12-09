@@ -107,7 +107,8 @@ it('연결 실패 시 그래프를 흐리게 표시하고 최신을 표시하지
   await act(async () => { renderer = create(<Details {...props} snapshot={sample} name="Mac" error="연결 끊김" />); });
   const bars = renderer!.root.findAllByType(Bar);
   expect(bars.every(b => b.props.muted)).toBe(true);
-  expect(JSON.stringify(renderer!.toJSON())).toContain('마지막 수신 값');
+  const texts = renderer!.root.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(texts).toContain('RPC 연결 오류: 연결 끊김');
 });
 it('10개 순위를 스크롤 영역에 표시하고 기본 폰트 크기를 유지', async () => {
   const groups = Array.from({ length: TOP_APP_LIMIT }, (_, i) => ({ name: `앱 ${i + 1}`, processCount: 1, cpuPercent: 10 - i, memoryBytes: (10 - i) * GiB }));

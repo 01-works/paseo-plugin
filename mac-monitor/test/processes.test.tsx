@@ -34,7 +34,10 @@ it('전체 종료는 확인한 목록을 고정하고 새 프로세스를 추가
   rpc.group.mockResolvedValue({ results: [{ pid: 123, sent: true }, { pid: 124, sent: false, error: '보호된 프로세스' }] });
   await act(async () => { renderer = create(<QueryClientProvider client={client}><GroupTermination group="codex" theme={theme} onBack={() => {}} /></QueryClientProvider>); });
   expect(rpc.group).not.toHaveBeenCalled();
-  expect(JSON.stringify(renderer!.toJSON())).toContain('2개');
+  const confirmation = renderer!.root.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(confirmation).toContain('전체 종료 · 2개');
+  expect(confirmation).toContain('저장하지 않은 작업을 잃을 수 있습니다.');
+  expect(confirmation).not.toContain('아래에 표시된 프로세스만 종료합니다.');
   client.setQueryData(['mac-monitor', 'terminate-group', 'codex'], { status: 'ok', entries: [{ ...entry, pid: 999 }] });
   await act(async () => renderer!.root.findByProps({ accessibilityLabel: 'codex 전체 종료 확인' }).props.onPress());
   expect(rpc.group).toHaveBeenCalledExactlyOnceWith({ group: 'codex', targets: [{ pid: 123, start: entry.start }, { pid: 124, start: entry.start }] });

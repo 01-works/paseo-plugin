@@ -44,5 +44,6 @@ it('오프라인 선택 호스트는 다른 Mac의 값으로 대체하지 않으
   expect(details.props.snapshot).toBeUndefined(); expect(details.props.error).toBe('선택한 호스트 연결 안 됨');
   const text = JSON.stringify(renderer!.toJSON());
   expect(text).toContain('작업 중 1 · 대기 2'); expect(text).toContain('에이전트 확인 불가');
+  expect(text).not.toContain('기기 전환은 상단 선택기에서 · 각 Mac에 mac-monitor 설치 필요');
   expect(text).not.toContain('실험적'); expect(text).not.toContain('Mac 시스템 모니터');
 });

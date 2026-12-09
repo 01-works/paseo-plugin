@@ -112,7 +112,7 @@ export function Details({ snapshot, theme, layout, host, name, error, onRefresh,
       </Pressable> : null}
       </View>
     </View>
-    {error ? <Card theme={theme}><Text selectable style={{ color: c.foregroundMuted }}>RPC 연결 오류 · 마지막 수신 값 표시: {error}</Text></Card> : null}
+    {error ? <Card theme={theme}><Text selectable style={{ color: c.foregroundMuted }}>RPC 연결 오류: {error}</Text></Card> : null}
     <Card theme={theme} style={{ gap: 16 }}>
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
