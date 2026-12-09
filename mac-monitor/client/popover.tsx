@@ -26,10 +26,11 @@ function AppRanking({ snapshot: s, theme, canInspect, onSelect, tab, setTab, com
   const groups = (tab === 'cpu' ? s.processes?.topCpu : s.processes?.topMemory) ?? [];
   const muted = s.status !== 'ok' || s.processesStatus !== 'ok';
   const processState = { off: '측정 중', warming: '측정 중', ok: '최신', stale: '지연', error: '확인 불가', unsupported: '미지원' } as const;
+  const showStatusBadge = groups.length > 0 || s.processesStatus === 'ok' || s.processesStatus === 'unsupported';
   return <Card theme={theme}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
       <Text selectable style={{ color: c.foreground, fontWeight: '600' }}>상위 앱</Text>
-      <Badge theme={theme} label={muted && s.processesStatus === 'ok' ? '이전 값' : s.processesStatus === 'ok' ? `${groups.length}개` : processState[s.processesStatus]} />
+      {showStatusBadge ? <Badge theme={theme} label={muted && s.processesStatus === 'ok' ? '이전 값' : s.processesStatus === 'ok' ? `${groups.length}개` : processState[s.processesStatus]} /> : null}
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingRight: 8, borderBottomWidth: 1, borderColor: c.border }}>
       <View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: c.foregroundMuted }}>앱</Text></View>
@@ -80,6 +81,7 @@ export function Details({ snapshot, theme, layout, host, name, error, onRefresh,
     ...emptySnapshot('native'), ...(error ? { status: 'error', processesStatus: 'error' } : {}),
   }, [snapshot, error]);
   const muted = s.status !== 'ok';
+  const showStatusBadge = muted && (s.status !== 'warming' || s.sampledAt !== null);
   const valueColor = muted ? c.foregroundMuted : c.foreground;
   const cpuUsage = barPercent(s.cpu?.total);
   const diskUsage = barPercent(s.disk?.used, s.disk?.total ?? 0);
@@ -99,7 +101,7 @@ export function Details({ snapshot, theme, layout, host, name, error, onRefresh,
         <Text selectable style={{ color: c.foreground, fontWeight: '600' }}>{name}</Text>
         <Text selectable accessibilityLabel={s.sampledAt === null ? '아직 측정값 없음' : new Date(s.sampledAt).toLocaleString('ko-KR')} style={{ color: c.foregroundMuted }}>{s.sampledAt === null ? '측정 중' : new Date(s.sampledAt).toLocaleTimeString('ko-KR')}</Text>
       </View>
-      {s.status === 'ok' ? null : <Badge theme={theme} label={statusLabels[s.status]} />}
+      {showStatusBadge ? <Badge theme={theme} label={statusLabels[s.status]} /> : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
       {canInspect && s.helperMode === 'native' ? <Pressable accessibilityRole="button" accessibilityLabel="정리 검사 시작" disabled={muted || Boolean(error)}
         onPress={() => setCleanup(true)} style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, backgroundColor: pressed ? c.surface2 : undefined })}>

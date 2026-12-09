@@ -133,6 +133,24 @@ it('로딩·완료·오류·미지원 모두 같은 높이의 목록을 유지',
     expect(viewport().props.style).toMatchObject({ height: 320, flexGrow: 0, flexShrink: 0 });
   }
 });
+it('첫 샘플을 기다리는 동안 기기 이름 아래에만 측정 상태를 표시', async () => {
+  await act(async () => { renderer = create(<Details {...props} name="Mac" />); });
+  const sampleTime = renderer!.root.findByProps({ accessibilityLabel: '아직 측정값 없음' });
+  const header = sampleTime.parent!.parent!;
+  const texts = header.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(sampleTime.children.join('')).toBe('측정 중');
+  expect(texts.filter(text => text === '측정 중')).toHaveLength(1);
+});
+it.each([['off', '측정 중'], ['warming', '측정 중'], ['stale', '지연'], ['error', '확인 불가']] as const)(
+  '상위 앱 목록이 비어 있고 상태가 %s이면 목록 본문에만 %s 표시', async (processesStatus, label) => {
+    const snapshot: Snapshot = { ...sample, sampledAt: Date.now(), processes: null, processesStatus };
+    await act(async () => { renderer = create(<Details {...props} snapshot={snapshot} name="Mac" />); });
+    const list = renderer!.root.findByProps({ accessibilityLabel: '앱 사용 순위 목록' });
+    const hasLabel = (node: ReactTestRenderer['root']) => String(node.type) === 'Text' && node.children.join('') === label;
+    expect(list.findAll(hasLabel)).toHaveLength(1);
+    expect(renderer!.root.findAll(hasLabel)).toHaveLength(1);
+  },
+);
 it('열 때 한 번만 읽고 시간 경과·공유 캐시 변경에도 화면 유지; 새로고침 버튼만 다시 읽음', async () => {
   vi.useFakeTimers();
   const rpc = vi.fn(async () => sample);
