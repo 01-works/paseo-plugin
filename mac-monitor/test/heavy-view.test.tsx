@@ -45,14 +45,16 @@ describe('HeavyCard', () => {
     expect(hooks.heavy).toHaveBeenCalledWith(CARD_INTERVAL);
     for (const value of ['heavy 대기열', '대기 3 · 최장 2시간 5분', '새 제출 중지', 'RUN', '10분', '감독: 결제', 'sup-A1']) expect(shown).toContain(value);
     expect(shown.filter(v => ['A1', 'B1', 'A2'].includes(v))).toEqual(['B1', 'A1', 'A2']);
-    expect(shown).not.toContain('실제 차례를 알 수 없어 등록 순서로 표시');
     expect(shown.filter(v => v.startsWith('실행'))).toEqual(['실행 1', '실행']);
   });
-  it('차례를 모르면 등록 순서임을 알리고, 검증 자리와 많은 줄을 구분한다', async () => {
+  it('차례를 모르면 번호 없이 등록 순서로 표시하고, 검증 자리와 목록 생략 건수를 보인다', async () => {
     const many = Array.from({ length: 23 }, (_, i) => item(`W${i}`, 9000));
     hooks.heavy.mockReturnValue({ data: ok([slot({ turns: null, waiting: many }), slot({ name: 'verifier', running: null, waiting: [], turns: [] })]), failed: true });
     const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
-    for (const value of ['실제 차례를 알 수 없어 등록 순서로 표시', '외 3건', '검증 자리', '실행 중인 작업 없음', '이전 값']) expect(shown).toContain(value);
+    for (const value of ['외 3건', '검증 자리', '실행 중인 작업 없음', '이전 값']) expect(shown).toContain(value);
+    expect(shown.filter(v => /^W\d+$/.test(v))).toEqual(many.slice(0, 20).map(w => w.id));
+    expect(shown.filter(v => v === '·')).toHaveLength(20);
+    expect(shown).not.toContain('실제 차례를 알 수 없어 등록 순서로 표시');
   });
   it('실행 자리가 여럿이면 실행 중 작업을 위에 번호로 모으고 대기 줄을 그 아래 한 번 보인다', async () => {
     const run = (id: string, started: number) => ({ ...item(id, null), started });
@@ -63,8 +65,6 @@ describe('HeavyCard', () => {
     const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
     expect(shown.filter(v => /^(실행|대기) \d/.test(v))).toEqual(['실행 3', '대기 2', '실행 1', '실행 2', '실행 3']);
     expect(shown.filter(v => /^(R|W)\d$/.test(v))).toEqual(['R1', 'R2', 'R3', 'W1', 'W2']);
-    expect(shown.indexOf('R3')).toBeLessThan(shown.indexOf('실제 차례를 알 수 없어 등록 순서로 표시'));
-    expect(shown.filter(v => v === '실제 차례를 알 수 없어 등록 순서로 표시')).toHaveLength(1);
     for (const name of ['main', 'main-2', 'main-3']) expect(shown).not.toContain(name);
     expect(shown.slice(shown.indexOf('W2'))).toContain('검증 자리');
   });
@@ -84,7 +84,7 @@ describe('HeavyCard', () => {
     const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
     expect(shown.filter(v => v.startsWith('실행'))).toEqual(['실행 중인 작업 없음']);
   });
-  it.each([['missing', null], ['unsupported', '이 기기의 yw-heavy가 현황 조회를 지원하지 않음 · 갱신 필요'], ['error', '대기열 확인 불가']] as const)('%s', async (status, message) => {
+  it.each([['missing', null], ['unsupported', '이 기기의 yw-heavy가 현황 조회를 지원하지 않음'], ['error', '대기열 확인 불가']] as const)('%s', async (status, message) => {
     hooks.heavy.mockReturnValue({ data: { status, sampledAt: now, queue: null }, failed: false });
     const r = await render(<HeavyCard theme={theme} hostId="h" />);
     if (message === null) expect(r.toJSON()).toBeNull(); else expect(texts(r)).toContain(message);

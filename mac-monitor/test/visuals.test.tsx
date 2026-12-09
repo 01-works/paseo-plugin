@@ -11,7 +11,7 @@ vi.mock('react-native', () => ({ View: 'View', Text: 'Text', Pressable: 'Pressab
 vi.mock('@getpaseo/plugin/client', () => ({ useRpc: () => vi.fn(async () => ({ status: 'ok', entries: [] })) }));
 vi.mock('@getpaseo/plugin/client/react-native', () => ({ ScrollView: 'ScrollView', copyText: vi.fn(async () => {}) }));
 import { Details, pressureColor } from '../client/popover';
-import { Bar, barPercent, usageColor } from '../client/visuals';
+import { Badge, Bar, barPercent, usageColor } from '../client/visuals';
 
 const props = { theme: { colors: { foreground: '#eee', foregroundMuted: '#888', surface1: '#222', surface2: '#333', border: '#444',
   accent: '#aaf', statusSuccess: '#0a0', statusWarning: '#aa0', statusDanger: '#a00' } },
@@ -107,7 +107,8 @@ it('연결 실패 시 그래프를 흐리게 표시하고 최신을 표시하지
   await act(async () => { renderer = create(<Details {...props} snapshot={sample} name="Mac" error="연결 끊김" />); });
   const bars = renderer!.root.findAllByType(Bar);
   expect(bars.every(b => b.props.muted)).toBe(true);
-  expect(JSON.stringify(renderer!.toJSON())).toContain('마지막 수신 값');
+  const texts = renderer!.root.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(texts).toContain('RPC 연결 오류: 연결 끊김');
 });
 it('10개 순위를 스크롤 영역에 표시하고 기본 폰트 크기를 유지', async () => {
   const groups = Array.from({ length: TOP_APP_LIMIT }, (_, i) => ({ name: `앱 ${i + 1}`, processCount: 1, cpuPercent: 10 - i, memoryBytes: (10 - i) * GiB }));
@@ -132,6 +133,27 @@ it('로딩·완료·오류·미지원 모두 같은 높이의 목록을 유지',
     expect(viewport().props.style).toMatchObject({ height: 320, flexGrow: 0, flexShrink: 0 });
   }
 });
+it('첫 샘플을 기다리는 동안 기기 이름 아래에만 측정 상태를 표시', async () => {
+  await act(async () => { renderer = create(<Details {...props} name="Mac" />); });
+  const sampleTime = renderer!.root.findByProps({ accessibilityLabel: '아직 측정값 없음' });
+  const header = sampleTime.parent!.parent!;
+  const texts = header.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(sampleTime.children.join('')).toBe('측정 중');
+  expect(texts.filter(text => text === '측정 중')).toHaveLength(1);
+});
+it.each([['off', '측정 중'], ['warming', '측정 중'], ['stale', '지연'], ['error', '확인 불가'], ['unsupported', '앱 목록 미지원']] as const)(
+  '상위 앱 목록이 비어 있고 상태가 %s이면 목록 본문에만 %s 표시', async (processesStatus, label) => {
+    const snapshot: Snapshot = { ...sample, sampledAt: Date.now(), processes: null, processesStatus,
+      helperMode: processesStatus === 'unsupported' ? 'node' : 'native' };
+    await act(async () => { renderer = create(<Details {...props} snapshot={snapshot} name="Mac" />); });
+    const list = renderer!.root.findByProps({ accessibilityLabel: '앱 사용 순위 목록' });
+    const hasLabel = (node: ReactTestRenderer['root']) => String(node.type) === 'Text' && node.children.join('') === label;
+    expect(list.findAll(hasLabel)).toHaveLength(1);
+    expect(renderer!.root.findAll(hasLabel)).toHaveLength(1);
+    const badgeLabel = processesStatus === 'unsupported' ? '미지원' : label;
+    expect(renderer!.root.findAllByType(Badge).map(badge => badge.props.label)).not.toContain(badgeLabel);
+  },
+);
 it('열 때 한 번만 읽고 시간 경과·공유 캐시 변경에도 화면 유지; 새로고침 버튼만 다시 읽음', async () => {
   vi.useFakeTimers();
   const rpc = vi.fn(async () => sample);

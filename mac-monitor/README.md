@@ -3,7 +3,7 @@
 macOS 전용 Paseo 시스템 모니터 플러그인입니다. CPU·메모리·OS 메모리 압력·스왑과
 SSD 용량·앱 그룹별 CPU/메모리 상위 10개를 보여줍니다. 개별 프로세스와 앱 그룹의 수동 종료,
 요청할 때만 Luna가 검토하는 정리 검사를 제공합니다.
-[Paseo SDK 0.12.0](https://github.com/getpaseo/paseo/blob/v0.12.0/public-docs/plugins/reference.md)을 사용하며 `paseo-top`과 독립적입니다. 현재 플러그인 버전은 0.7.2입니다.
+[Paseo SDK 0.12.0](https://github.com/getpaseo/paseo/blob/v0.12.0/public-docs/plugins/reference.md)을 사용하며 `paseo-top`과 독립적입니다. 현재 플러그인 버전은 0.7.3입니다.
 
 ## 설치·업데이트·제거
 

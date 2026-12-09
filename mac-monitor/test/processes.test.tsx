@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PluginHostProps } from '@getpaseo/plugin/client';
 const rpc = vi.hoisted(() => ({ list: vi.fn(), terminate: vi.fn(), group: vi.fn() }));
@@ -11,9 +11,9 @@ import { GroupTermination, ProcessPanel } from '../client/processes';
 const theme = { colors: { foreground: '#eee', foregroundMuted: '#888', surface1: '#222', surface2: '#333', border: '#444', statusDanger: '#a00' } } as PluginHostProps['theme'];
 const entry = { pid: 123, start: '90071992547409999', group: 'codex', name: 'codex', memoryBytes: 100, cpuPercent: 0.4 };
 let renderer: ReactTestRenderer | undefined;
+beforeEach(() => { (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); renderer = undefined; vi.clearAllMocks(); });
 it('선택만으로 종료하지 않으며 갱신 중 PID가 재사용돼도 확인한 시작 시각을 전송', async () => {
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
   rpc.list.mockResolvedValue({ status: 'ok', sampledAt: Date.now(), entries: [entry] });
   rpc.terminate.mockResolvedValueOnce({ sent: false, error: 'PID 변경' });
@@ -34,7 +34,10 @@ it('전체 종료는 확인한 목록을 고정하고 새 프로세스를 추가
   rpc.group.mockResolvedValue({ results: [{ pid: 123, sent: true }, { pid: 124, sent: false, error: '보호된 프로세스' }] });
   await act(async () => { renderer = create(<QueryClientProvider client={client}><GroupTermination group="codex" theme={theme} onBack={() => {}} /></QueryClientProvider>); });
   expect(rpc.group).not.toHaveBeenCalled();
-  expect(JSON.stringify(renderer!.toJSON())).toContain('2개');
+  const confirmation = renderer!.root.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(confirmation).toContain('전체 종료 · 2개');
+  expect(confirmation).toContain('저장하지 않은 작업을 잃을 수 있습니다.');
+  expect(confirmation).not.toContain('아래에 표시된 프로세스만 종료합니다.');
   client.setQueryData(['mac-monitor', 'terminate-group', 'codex'], { status: 'ok', entries: [{ ...entry, pid: 999 }] });
   await act(async () => renderer!.root.findByProps({ accessibilityLabel: 'codex 전체 종료 확인' }).props.onPress());
   expect(rpc.group).toHaveBeenCalledExactlyOnceWith({ group: 'codex', targets: [{ pid: 123, start: entry.start }, { pid: 124, start: entry.start }] });
@@ -48,4 +51,16 @@ it('전체 종료 확인을 취소하면 종료 요청을 보내지 않음', asy
   await act(async () => { renderer = create(<QueryClientProvider client={client}><GroupTermination group="codex" theme={theme} onBack={onBack} /></QueryClientProvider>); });
   await act(async () => renderer!.root.findByProps({ accessibilityLabel: '상위 앱으로 돌아가기' }).props.onPress());
   expect(onBack).toHaveBeenCalledOnce(); expect(rpc.group).not.toHaveBeenCalled();client.clear();
+});
+it('전체 종료 대상이 비면 확인 버튼을 비활성화하고 목록 상태만 표시', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
+  rpc.list.mockResolvedValue({ status: 'ok', entries: [] });
+  await act(async () => { renderer = create(<QueryClientProvider client={client}><GroupTermination group="codex" theme={theme} onBack={() => {}} /></QueryClientProvider>); });
+  const confirmation = renderer!.root.findByProps({ accessibilityLabel: 'codex 전체 종료 확인' });
+  const texts = renderer!.root.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+  expect(confirmation.props.disabled).toBe(true);
+  expect(texts).toContain('종료할 수 있는 최신 목록이 없습니다.');
+  expect(texts.join(' ')).not.toContain('뒤로 가서 다시 확인하세요');
+  expect(rpc.group).not.toHaveBeenCalled();
+  client.clear();
 });

@@ -100,9 +100,8 @@ export function GroupTermination({ group, theme, onBack }: { group: string; them
       </> : <>
         <Text style={{ color: c.foreground, fontWeight: '600' }}>전체 종료{query.data ? ` · ${entries.length}개` : ''}</Text>
         <Text style={{ color: c.foregroundMuted }}>저장하지 않은 작업을 잃을 수 있습니다.</Text>
-        <Text style={{ color: c.foregroundMuted }}>아래에 표시된 프로세스만 종료합니다.</Text>
         {query.error || error ? <Text style={{ color: c.foregroundMuted }}>{error || `목록 확인 실패: ${query.error?.message}`}</Text> : null}
-        {!ready ? <Text style={{ color: c.foregroundMuted }}>{query.data ? '종료할 수 있는 최신 목록이 없습니다. 뒤로 가서 다시 확인하세요.' : '프로세스 확인 중'}</Text> : null}
+        {!ready ? <Text style={{ color: c.foregroundMuted }}>{query.data ? '종료할 수 있는 최신 목록이 없습니다.' : '프로세스 확인 중'}</Text> : null}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 16 }}>
           <Pressable accessibilityRole="button" disabled={pending} onPress={onBack}><Text style={{ color: c.foreground }}>취소</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={`${group} 전체 종료 확인`} disabled={!ready || pending} onPress={() => void send()}>
