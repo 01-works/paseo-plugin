@@ -87,7 +87,7 @@ function Row({ theme, position, item, time, long = false, wide = false, names, w
   </View>;
 }
 
-// 실행 자리(main·main-N)는 실행 중 작업을 위에 모으고 대기 줄을 한 번 보인다. 자리가 하나면 '실행', 여럿이면 '실행 1'부터 번호를 붙인다.
+// 실행 자리(main·main-N)는 실행 중 작업을 위에 모으고 대기 줄을 한 번 보인다. 자리가 하나면 '실행', 여럿이면 살아 있는 작업에만 머리 배지와 같은 기준으로 '실행 1'부터 번호를 붙인다.
 function Slot({ slots, title, now, ...context }: RowContext & { slots: HeavySlot[]; title?: string; now: number }) {
   const { theme } = context, c = theme.colors, turns = new Set(slots.flatMap(slot => slot.turns ?? []));
   const running = slots.flatMap(slot => slot.running ? [slot.running] : []), wide = slots.length > 1;
@@ -95,7 +95,7 @@ function Slot({ slots, title, now, ...context }: RowContext & { slots: HeavySlot
   const queued = (item: HeavyItem) => { const value = age(item, now); return value === null ? '—' : duration(value); };
   return <View>
     {title ? <Text style={{ color: c.foregroundMuted, fontWeight: '600', paddingTop: 8 }}>{title}</Text> : null}
-    {running.length ? running.map((item, index) => <Row key={`run:${item.id}:${index}`} {...context} wide={wide} position={wide ? `실행 ${index + 1}` : '실행'} item={item}
+    {running.length ? running.map((item, index) => <Row key={`run:${item.id}:${index}`} {...context} wide={wide} position={wide && !dead(item) ? `실행 ${running.slice(0, index + 1).filter(run => !dead(run)).length}` : '실행'} item={item}
       time={item.started === null ? '—' : duration(now / 1000 - item.started)}
       long={!dead(item) && item.started !== null && now / 1000 - item.started > LONG_RUN_SECONDS} />)
       : <Text style={{ color: c.foregroundMuted, paddingVertical: 6 }}>실행 중인 작업 없음</Text>}
