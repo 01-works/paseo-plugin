@@ -26,7 +26,7 @@ function AppRanking({ snapshot: s, theme, canInspect, onSelect, tab, setTab, com
   const groups = (tab === 'cpu' ? s.processes?.topCpu : s.processes?.topMemory) ?? [];
   const muted = s.status !== 'ok' || s.processesStatus !== 'ok';
   const processState = { off: '측정 중', warming: '측정 중', ok: '최신', stale: '지연', error: '확인 불가', unsupported: '미지원' } as const;
-  const showStatusBadge = groups.length > 0 || s.processesStatus === 'ok' || s.processesStatus === 'unsupported';
+  const showStatusBadge = groups.length > 0 || s.processesStatus === 'ok';
   return <Card theme={theme}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
       <Text selectable style={{ color: c.foreground, fontWeight: '600' }}>상위 앱</Text>

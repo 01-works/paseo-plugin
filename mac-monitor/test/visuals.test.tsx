@@ -11,7 +11,7 @@ vi.mock('react-native', () => ({ View: 'View', Text: 'Text', Pressable: 'Pressab
 vi.mock('@getpaseo/plugin/client', () => ({ useRpc: () => vi.fn(async () => ({ status: 'ok', entries: [] })) }));
 vi.mock('@getpaseo/plugin/client/react-native', () => ({ ScrollView: 'ScrollView', copyText: vi.fn(async () => {}) }));
 import { Details, pressureColor } from '../client/popover';
-import { Bar, barPercent, usageColor } from '../client/visuals';
+import { Badge, Bar, barPercent, usageColor } from '../client/visuals';
 
 const props = { theme: { colors: { foreground: '#eee', foregroundMuted: '#888', surface1: '#222', surface2: '#333', border: '#444',
   accent: '#aaf', statusSuccess: '#0a0', statusWarning: '#aa0', statusDanger: '#a00' } },
@@ -141,14 +141,17 @@ it('첫 샘플을 기다리는 동안 기기 이름 아래에만 측정 상태�
   expect(sampleTime.children.join('')).toBe('측정 중');
   expect(texts.filter(text => text === '측정 중')).toHaveLength(1);
 });
-it.each([['off', '측정 중'], ['warming', '측정 중'], ['stale', '지연'], ['error', '확인 불가']] as const)(
+it.each([['off', '측정 중'], ['warming', '측정 중'], ['stale', '지연'], ['error', '확인 불가'], ['unsupported', '앱 목록 미지원']] as const)(
   '상위 앱 목록이 비어 있고 상태가 %s이면 목록 본문에만 %s 표시', async (processesStatus, label) => {
-    const snapshot: Snapshot = { ...sample, sampledAt: Date.now(), processes: null, processesStatus };
+    const snapshot: Snapshot = { ...sample, sampledAt: Date.now(), processes: null, processesStatus,
+      helperMode: processesStatus === 'unsupported' ? 'node' : 'native' };
     await act(async () => { renderer = create(<Details {...props} snapshot={snapshot} name="Mac" />); });
     const list = renderer!.root.findByProps({ accessibilityLabel: '앱 사용 순위 목록' });
     const hasLabel = (node: ReactTestRenderer['root']) => String(node.type) === 'Text' && node.children.join('') === label;
     expect(list.findAll(hasLabel)).toHaveLength(1);
     expect(renderer!.root.findAll(hasLabel)).toHaveLength(1);
+    const badgeLabel = processesStatus === 'unsupported' ? '미지원' : label;
+    expect(renderer!.root.findAllByType(Badge).map(badge => badge.props.label)).not.toContain(badgeLabel);
   },
 );
 it('열 때 한 번만 읽고 시간 경과·공유 캐시 변경에도 화면 유지; 새로고침 버튼만 다시 읽음', async () => {
