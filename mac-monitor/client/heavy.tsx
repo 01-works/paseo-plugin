@@ -27,6 +27,11 @@ export function heavySummary(queue: HeavyQueue, now: number): { waiting: number;
   const ages = live.map(item => age(item, now)).filter((value): value is number => value !== null);
   return { waiting: live.length, oldest: ages.length ? Math.max(...ages) : null };
 }
+// compat 다중 실행은 첫 자리를 main, 추가 자리를 main-2·main-3으로 내보낸다. 검증 자리 등은 따로 보인다.
+export const isRunSlot = (slot: HeavySlot) => /^main(-\d+)?$/.test(slot.name);
+export function heavyRunning(queue: HeavyQueue): number {
+  return queue.slots.filter(isRunSlot).filter(slot => slot.running && !dead(slot.running)).length;
+}
 // 예상 차례를 알면 그 순서, 모르면 등록 순서. 차례에 없는 줄(회수될 줄 등)은 뒤에 둔다.
 export function orderedWaiting(slot: HeavySlot): HeavyItem[] {
   if (!slot.turns) return slot.waiting;
@@ -63,11 +68,11 @@ function Title({ theme, item, workspace, openWorkspace }: { theme: Theme; item: 
     <Text numberOfLines={1} ellipsizeMode="tail" style={{ color: c.foreground, fontWeight: '600' }}>{label}</Text>
   </Pressable>;
 }
-function Row({ theme, position, item, time, long = false, names, workspaces, openAgent, openWorkspace }: RowContext & { position: string; item: HeavyItem; time: string; long?: boolean }) {
+function Row({ theme, position, item, time, long = false, wide = false, names, workspaces, openAgent, openWorkspace }: RowContext & { position: string; item: HeavyItem; time: string; long?: boolean; wide?: boolean }) {
   const c = theme.colors, workspace = findWorkspace(workspaces, item.directory);
   const titled = workspace !== null || item.directory !== null;
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderColor: c.border }}>
-    <Text style={{ color: c.foregroundMuted, minWidth: 32, fontVariant: ['tabular-nums'] }}>{position}</Text>
+    <Text style={{ color: c.foregroundMuted, minWidth: wide ? 44 : 32, fontVariant: ['tabular-nums'] }}>{position}</Text>
     <View style={{ flex: 1, minWidth: 0 }}>
       <Title theme={theme} item={item} workspace={workspace} openWorkspace={openWorkspace} />
       {titled && item.id !== null ? <Text selectable numberOfLines={1} ellipsizeMode="middle" style={{ color: c.foregroundMuted }}>{item.id}</Text> : null}
@@ -82,17 +87,20 @@ function Row({ theme, position, item, time, long = false, names, workspaces, ope
   </View>;
 }
 
-function Slot({ slot, now, ...context }: RowContext & { slot: HeavySlot; now: number }) {
-  const { theme } = context, c = theme.colors, items = orderedWaiting(slot), turns = new Set(slot.turns ?? []);
+// 실행 자리(main·main-N)는 실행 중 작업을 위에 모으고 대기 줄을 한 번 보인다. 자리가 하나면 '실행', 여럿이면 살아 있는 작업에만 머리 배지와 같은 기준으로 '실행 1'부터 번호를 붙인다.
+function Slot({ slots, title, now, ...context }: RowContext & { slots: HeavySlot[]; title?: string; now: number }) {
+  const { theme } = context, c = theme.colors, turns = new Set(slots.flatMap(slot => slot.turns ?? []));
+  const running = slots.flatMap(slot => slot.running ? [slot.running] : []), wide = slots.length > 1;
+  const items = slots.flatMap(orderedWaiting), unordered = slots.some(slot => slot.waiting.length && !slot.turns);
   const queued = (item: HeavyItem) => { const value = age(item, now); return value === null ? '—' : duration(value); };
   return <View>
-    {slot.name === 'main' ? null : <Text style={{ color: c.foregroundMuted, fontWeight: '600', paddingTop: 8 }}>{slot.name === 'verifier' ? '검증 자리' : slot.name}</Text>}
-    {slot.running ? <Row {...context} position="실행" item={slot.running}
-      time={slot.running.started === null ? '—' : duration(now / 1000 - slot.running.started)}
-      long={!dead(slot.running) && slot.running.started !== null && now / 1000 - slot.running.started > LONG_RUN_SECONDS} />
+    {title ? <Text style={{ color: c.foregroundMuted, fontWeight: '600', paddingTop: 8 }}>{title}</Text> : null}
+    {running.length ? running.map((item, index) => <Row key={`run:${item.id}:${index}`} {...context} wide={wide} position={wide && !dead(item) ? `실행 ${running.slice(0, index + 1).filter(run => !dead(run)).length}` : '실행'} item={item}
+      time={item.started === null ? '—' : duration(now / 1000 - item.started)}
+      long={!dead(item) && item.started !== null && now / 1000 - item.started > LONG_RUN_SECONDS} />)
       : <Text style={{ color: c.foregroundMuted, paddingVertical: 6 }}>실행 중인 작업 없음</Text>}
-    {items.length && !slot.turns ? <Text style={{ color: c.foregroundMuted, paddingVertical: 6 }}>실제 차례를 알 수 없어 등록 순서로 표시</Text> : null}
-    {items.slice(0, SHOWN).map((item, index) => <Row key={`${item.id}:${index}`} {...context} position={item.id !== null && turns.has(item.id) ? `${index + 1}` : '·'} item={item} time={queued(item)} />)}
+    {unordered ? <Text style={{ color: c.foregroundMuted, paddingVertical: 6 }}>실제 차례를 알 수 없어 등록 순서로 표시</Text> : null}
+    {items.slice(0, SHOWN).map((item, index) => <Row key={`${item.id}:${index}`} {...context} wide={wide} position={item.id !== null && turns.has(item.id) ? `${index + 1}` : '·'} item={item} time={queued(item)} />)}
     {items.length > SHOWN ? <Text style={{ color: c.foregroundMuted, paddingTop: 6 }}>외 {items.length - SHOWN}건</Text> : null}
   </View>;
 }
@@ -105,7 +113,11 @@ function Slots({ theme, hostId, navigation, slots, now }: { theme: Theme; hostId
   const openAgent = open ? (agentId: string) => open({ agentId, serverId: hostId }) : undefined;
   const show = navigation?.openWorkspace;
   const openWorkspace = show ? (workspaceId: string) => show({ workspaceId, serverId: hostId }) : undefined;
-  return <>{slots.map(slot => <Slot key={slot.name} theme={theme} slot={slot} now={now} names={names} workspaces={workspaces} openAgent={openAgent} openWorkspace={openWorkspace} />)}</>;
+  const context = { theme, now, names, workspaces, openAgent, openWorkspace }, runs = slots.filter(isRunSlot);
+  return <>
+    {runs.length ? <Slot {...context} slots={runs} /> : null}
+    {slots.filter(slot => !isRunSlot(slot)).map(slot => <Slot key={slot.name} {...context} slots={[slot]} title={slot.name === 'verifier' ? '검증 자리' : slot.name} />)}
+  </>;
 }
 
 export function HeavyCard({ theme, hostId, navigation }: { theme: Theme; hostId: string; navigation?: PluginSurfaceProps['navigation'] }) {
@@ -113,13 +125,14 @@ export function HeavyCard({ theme, hostId, navigation }: { theme: Theme; hostId:
   const c = theme.colors;
   // yw-heavy가 없는 Mac에는 카드를 보이지 않는다.
   if (!data || data.status === 'missing') return null;
-  const summary = data.queue ? heavySummary(data.queue, data.sampledAt) : null;
+  const summary = data.queue ? heavySummary(data.queue, data.sampledAt) : null, running = data.queue ? heavyRunning(data.queue) : 0;
   return <Card theme={theme}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
       <Text style={{ color: c.foreground, fontWeight: '600' }}>heavy 대기열</Text>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         {data.queue?.paused ? <Badge theme={theme} label="새 제출 중지" color={c.statusWarning} dot /> : null}
         {failed ? <Badge theme={theme} label="이전 값" /> : null}
+        {running ? <Badge theme={theme} label={`실행 ${running}`} /> : null}
         {summary ? <Badge theme={theme} label={`대기 ${summary.waiting}${summary.oldest === null ? '' : ` · 최장 ${duration(summary.oldest)}`}`} /> : null}
       </View>
     </View>

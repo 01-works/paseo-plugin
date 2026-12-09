@@ -7,14 +7,14 @@ const hooks = vi.hoisted(() => ({ heavy: vi.fn(), list: vi.fn(), workspaces: vi.
 vi.mock('react-native', () => ({ View: 'View', Text: 'Text', Pressable: 'Pressable' }));
 vi.mock('@getpaseo/plugin/client', async importOriginal => ({ ...await importOriginal<object>(), getPaseoClient: () => ({ agents: { list: hooks.list }, workspaces: { list: hooks.workspaces } }) }));
 vi.mock('../client/heavy-data', () => ({ useHeavy: hooks.heavy }));
-import { LONG_RUN_SECONDS, CARD_INTERVAL, HeavyCard, HeavyTrailing, SIDEBAR_INTERVAL, duration, heavySummary, orderedWaiting } from '../client/heavy';
+import { LONG_RUN_SECONDS, CARD_INTERVAL, HeavyCard, HeavyTrailing, SIDEBAR_INTERVAL, duration, heavyRunning, heavySummary, orderedWaiting } from '../client/heavy';
 
 const theme = { colors: { foreground: '#eee', foregroundMuted: '#888', surface1: '#222', surface2: '#333', border: '#444', statusWarning: '#aa0' } } as never;
 const item = (id: string, queued: number | null, state = 'alive', supervisor: string | null = `sup-${id}`): HeavyItem => ({ id, pid: 1, directory: null, supervisor, queued, state });
 const now = 10_000_000; // 10,000초
 const slot = (over: Partial<HeavySlot> = {}): HeavySlot => ({ name: 'main', running: { ...item('RUN', 1000), started: 9400 },
   waiting: [item('A1', 2500), item('B1', 9940), item('A2', null)], turns: ['B1', 'A1', 'A2'], ...over });
-const ok = (slots: HeavySlot[], paused = false): HeavyResult => ({ status: 'ok', sampledAt: now, queue: { schema: 1, mode: 'round-robin', paused, slots } });
+const ok = (slots: HeavySlot[], paused = false, mode = 'round-robin'): HeavyResult => ({ status: 'ok', sampledAt: now, queue: { schema: 1, mode, paused, slots } });
 let renderer: ReactTestRenderer | undefined;
 const render = async (node: React.ReactElement) => { await act(async () => { renderer = create(node); }); return renderer!; };
 const texts = (r: ReactTestRenderer) => r.root.findAll(n => String(n.type) === 'Text').map(n => n.children.join(''));
@@ -46,12 +46,43 @@ describe('HeavyCard', () => {
     for (const value of ['heavy 대기열', '대기 3 · 최장 2시간 5분', '새 제출 중지', 'RUN', '10분', '감독: 결제', 'sup-A1']) expect(shown).toContain(value);
     expect(shown.filter(v => ['A1', 'B1', 'A2'].includes(v))).toEqual(['B1', 'A1', 'A2']);
     expect(shown).not.toContain('실제 차례를 알 수 없어 등록 순서로 표시');
+    expect(shown.filter(v => v.startsWith('실행'))).toEqual(['실행 1', '실행']);
   });
   it('차례를 모르면 등록 순서임을 알리고, 검증 자리와 많은 줄을 구분한다', async () => {
     const many = Array.from({ length: 23 }, (_, i) => item(`W${i}`, 9000));
     hooks.heavy.mockReturnValue({ data: ok([slot({ turns: null, waiting: many }), slot({ name: 'verifier', running: null, waiting: [], turns: [] })]), failed: true });
     const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
     for (const value of ['실제 차례를 알 수 없어 등록 순서로 표시', '외 3건', '검증 자리', '실행 중인 작업 없음', '이전 값']) expect(shown).toContain(value);
+  });
+  it('실행 자리가 여럿이면 실행 중 작업을 위에 번호로 모으고 대기 줄을 그 아래 한 번 보인다', async () => {
+    const run = (id: string, started: number) => ({ ...item(id, null), started });
+    const slots = [slot({ running: run('R1', 9400), waiting: [item('W1', null), item('W2', null)], turns: null }),
+      slot({ name: 'main-2', running: run('R2', 9900), waiting: [], turns: null }), slot({ name: 'main-3', running: run('R3', 9990), waiting: [], turns: null }),
+      slot({ name: 'verifier', running: null, waiting: [], turns: [] })];
+    hooks.heavy.mockReturnValue({ data: ok(slots, false, 'compat'), failed: false });
+    const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
+    expect(shown.filter(v => /^(실행|대기) \d/.test(v))).toEqual(['실행 3', '대기 2', '실행 1', '실행 2', '실행 3']);
+    expect(shown.filter(v => /^(R|W)\d$/.test(v))).toEqual(['R1', 'R2', 'R3', 'W1', 'W2']);
+    expect(shown.indexOf('R3')).toBeLessThan(shown.indexOf('실제 차례를 알 수 없어 등록 순서로 표시'));
+    expect(shown.filter(v => v === '실제 차례를 알 수 없어 등록 순서로 표시')).toHaveLength(1);
+    for (const name of ['main', 'main-2', 'main-3']) expect(shown).not.toContain(name);
+    expect(shown.slice(shown.indexOf('W2'))).toContain('검증 자리');
+  });
+  it('끝난 실행 lock은 번호 없이 끝남으로 두고, 살아 있는 실행에만 배지와 같은 기준으로 번호를 붙인다', async () => {
+    const slots = [slot({ running: { ...item('D', null, 'dead:esrch'), started: 9000 }, waiting: [item('W1', null)], turns: null }),
+      slot({ name: 'main-2', running: { ...item('R2', null), started: 9900 }, waiting: [], turns: null })];
+    hooks.heavy.mockReturnValue({ data: ok(slots, false, 'compat'), failed: false });
+    const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
+    expect(shown.filter(v => v.startsWith('실행') || ['D', 'R2', '끝남'].includes(v))).toEqual(['실행 1', '실행', 'D', '끝남', '실행 1', 'R2']);
+  });
+  it('끝난 작업과 빈 실행 자리는 실행 수에서 빼고, 모두 비면 실행 배지를 숨긴다', async () => {
+    const dead = { ...item('D', null, 'dead:esrch'), started: 9000 };
+    const queue = ok([slot({ running: null }), slot({ name: 'main-2', running: dead, waiting: [], turns: null }), slot({ name: 'verifier', waiting: [], turns: [] })]).queue!;
+    expect(heavyRunning(queue)).toBe(0);
+    expect(heavyRunning(ok([slot()]).queue!)).toBe(1);
+    hooks.heavy.mockReturnValue({ data: ok([slot({ running: null }), slot({ name: 'main-2', running: null, waiting: [], turns: null })], false, 'compat'), failed: false });
+    const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
+    expect(shown.filter(v => v.startsWith('실행'))).toEqual(['실행 중인 작업 없음']);
   });
   it.each([['missing', null], ['unsupported', '이 기기의 yw-heavy가 현황 조회를 지원하지 않음 · 갱신 필요'], ['error', '대기열 확인 불가']] as const)('%s', async (status, message) => {
     hooks.heavy.mockReturnValue({ data: { status, sampledAt: now, queue: null }, failed: false });
