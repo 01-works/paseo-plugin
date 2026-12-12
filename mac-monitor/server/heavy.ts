@@ -1,3 +1,4 @@
+import { readVerification } from './verification';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -34,7 +35,8 @@ export class HeavyReader {
   private cached: HeavyResult | undefined;
   private flight: Promise<HeavyResult> | undefined;
   constructor(private readonly run: HeavyRun = runStatus, private readonly now: () => number = Date.now,
-    private readonly directories: HeavyDirectories = readDirectories) {}
+    private readonly directories: HeavyDirectories = readDirectories,
+    private readonly verification = readVerification) {}
 
   get(): Promise<HeavyResult> {
     const age = this.cached ? this.now() - this.cached.sampledAt : Infinity;
@@ -56,8 +58,9 @@ export class HeavyReader {
     try { value = JSON.parse(output); } catch { return result('unsupported'); }
     const parsed = heavyQueueSchema.safeParse(value);
     if (!parsed.success) return result('unsupported');
-    await this.addDirectories(parsed.data);
-    return result('ok', parsed.data);
+    const [, verification] = await Promise.all([this.addDirectories(parsed.data),
+      parsed.data.mode === 'compat' ? this.verification() : undefined]);
+    return { ...result('ok', parsed.data), verification };
   }
 
   private async addDirectories(queue: HeavyQueue): Promise<void> {

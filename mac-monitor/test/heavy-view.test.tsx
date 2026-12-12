@@ -175,3 +175,28 @@ describe('HeavyTrailing', () => {
     expect((await render(<HeavyTrailing theme={theme} />)).toJSON()).toBeNull();
   });
 });
+
+describe('검증 슬롯', () => {
+  const data = { ...ok([slot({ running: null, waiting: [] })], false, 'compat'),
+    verification: { capacity: 2, waiting: 1, running: [{ slot: 2, issue: '42', long: true, started: now - 120000 }] } };
+
+  it('heavy가 비어 있어도 실행 슬롯의 번호, 분류와 시간을 따로 보인다', async () => {
+    hooks.heavy.mockReturnValue({ data, failed: false });
+    const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
+    for (const label of ['검증 슬롯', '점유 1/2', '대기 1', '슬롯 1', '비어 있음', '슬롯 2', '긴 검증 · #42', '2분']) expect(shown).toContain(label);
+  });
+  it('사이드바에서 검증 대기를 따로 표시한다', async () => {
+    hooks.heavy.mockReturnValue({ data, failed: false });
+    expect(texts(await render(<HeavyTrailing theme={theme} />))).toEqual(['검증 1/2 대기 1']);
+  });
+  it('두 대기열이 함께 바쁘면 사이드바에서 최장 시간만 생략한다', async () => {
+    hooks.heavy.mockReturnValue({ data: { ...data, ...ok([slot()], false, 'compat') }, failed: false });
+    expect(texts(await render(<HeavyTrailing theme={theme} />))).toEqual(['대기 3 · 검증 1/2 대기 1']);
+  });
+  it('조회 실패를 빈 슬롯으로 표시하지 않는다', async () => {
+    hooks.heavy.mockReturnValue({ data: { ...data, verification: null }, failed: false });
+    const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
+    expect(shown).toContain('검증 슬롯 확인 불가');
+    expect(shown).not.toContain('비어 있음');
+  });
+});
