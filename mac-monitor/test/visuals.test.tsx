@@ -240,3 +240,18 @@ it('자동 갱신은 창·목록 mount를 유지하고 숨기면 RPC를 중단',
   expect(rpc).toHaveBeenCalledTimes(4);
   client.clear();
 });
+
+it.each([true, false])('팝업과 대시보드 공통 화면에서 CPU보다 먼저 두 슬롯 수를 표시한다 (compact=%s)', async compact => {
+  const { configureHeavy } = await import('../client/heavy-data');
+  const stop = configureHeavy(async () => ({ status: 'ok', sampledAt: Date.now(), configuredSlots: 3,
+    queue: { mode: 'compat', paused: false, schema: 1, slots: [{ name: 'main', running: null, waiting: [], turns: null }] },
+    verification: { capacity: 2, waiting: 0, running: [] } }));
+  const theme = compact ? props.theme : { ...props.theme, colors: { ...props.theme.colors, foreground: '#111', surface1: '#fff' } };
+  try {
+    await act(async () => { renderer = create(<Details {...props} layout={{ ...props.layout, compact }} theme={theme} snapshot={sample} name="Mac" />); });
+    const labels = renderer!.root.findAll(node => String(node.type) === 'Text').map(node => node.children.join(''));
+    expect(labels).toContain('0/3');
+    expect(labels).toContain('0/2');
+    expect(labels.indexOf('0/2')).toBeLessThan(labels.indexOf('CPU'));
+  } finally { stop(); }
+});

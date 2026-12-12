@@ -17,6 +17,18 @@ async function readSmall(file: string) {
   }
 }
 
+// 설정만 읽는다. 일반 대기열은 실행 항목을 압축해 내보내므로 실제 슬롯 번호를 추측하지 않는다.
+export async function readConfiguredSlots(file = join(homedir(), '.config/bootstrap/heavy-slots')) {
+  try {
+    const value = (await readSmall(file))?.replace(/\n+$/, '');
+    return value && /^[2-8]$/.test(value) ? Number(value) : 1;
+  } catch { return null; }
+}
+
+function issueNumber(worktree: unknown) {
+  return typeof worktree === 'string' ? worktree.match(/(?:^|[-/])issue-(\d{1,10})(?:[-/]|$)/)?.[1] : undefined;
+}
+
 function alive(pid: number) {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid pid');
   try { process.kill(pid, 0); return true; }
@@ -52,12 +64,13 @@ export async function readVerification(lock = lockPath): Promise<HeavyResult['ve
       if (!alive(owner.pid)) continue;
       owners.add(id);
       const start = Date.parse(owner.acquiredAt ?? owner.startedAt);
-      const issue = (owner.worktree ?? '').match(/(?:^|[-/])issue-(\d{1,10})(?:[-/]|$)/)?.[1];
+      const issue = issueNumber(owner.worktree);
       running.push({ slot, long: owner.long === true, issue, started: Number.isFinite(start) ? start : null });
     }
     const tickets = await entries(lock + '.queue');
     if (!detected && !tickets) return undefined;
-    let waiting = 0;
+    let waiting = 0, earliest: bigint | undefined;
+    let firstWaiting: NonNullable<HeavyResult['verification']>['firstWaiting'];
     for (const file of tickets ?? []) {
       const id = /^ticket-([a-f0-9-]+)\.json$/.exec(file)?.[1];
       // 슬롯 등록과 ticket 삭제 사이에 같은 작업이 양쪽에 보일 수 있다.
@@ -66,8 +79,15 @@ export async function readVerification(lock = lockPath): Promise<HeavyResult['ve
       if (raw === undefined) continue;
       const ticket = JSON.parse(raw);
       if (!/^\d+$/.test(ticket.queuedAt)) return null;
-      if (alive(ticket.waiterPid)) waiting++;
+      if (!alive(ticket.waiterPid)) continue;
+      waiting++;
+      const rank = BigInt(ticket.queuedAt);
+      if (earliest === undefined || rank < earliest) {
+        earliest = rank;
+        const start = Date.parse(ticket.startedAt);
+        firstWaiting = { issue: issueNumber(ticket.worktree), long: ticket.long === true, queued: Number.isFinite(start) ? start : null };
+      }
     }
-    return { capacity, running, waiting };
+    return { capacity, running, waiting, firstWaiting };
   } catch { return null; }
 }

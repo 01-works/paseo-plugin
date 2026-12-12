@@ -3,13 +3,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HeavyReader } from '../server/heavy';
-import { readVerification } from '../server/verification';
+import { readConfiguredSlots, readVerification } from '../server/verification';
 import { heavyResultSchema } from '../shared/heavy';
 
 describe('검증 슬롯', () => {
   let dir: string, lock: string;
   beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'monitor-')); lock = join(dir, 'heavy.lock'); });
   afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  it('일반 heavy의 설정을 읽으며 빈 설정과 조회 실패를 구분한다', async () => {
+    expect(await readConfiguredSlots(lock)).toBe(1);
+    await writeFile(lock, '3\n');
+    expect(await readConfiguredSlots(lock)).toBe(3);
+    await writeFile(lock, '9');
+    expect(await readConfiguredSlots(lock)).toBe(1);
+    expect(await readConfiguredSlots(dir)).toBeNull();
+  });
 
   it('미사용, 설정만 있는 빈 슬롯, 읽지 못한 슬롯을 구분한다', async () => {
     expect(await readVerification(lock)).toBeUndefined();
@@ -32,6 +41,7 @@ describe('검증 슬롯', () => {
     }
     const verification = await readVerification(lock);
     expect(verification).toEqual({ capacity: 1, waiting: 1,
+      firstWaiting: { issue: '42', long: true, queued: Date.parse(owner.startedAt) },
       running: [{ slot: 2, issue: '42', long: true, started: Date.parse(owner.acquiredAt) }] });
   });
 
@@ -44,7 +54,10 @@ describe('검증 슬롯', () => {
   it.each(['compat', 'round-robin'])('%s 모드에서 별도 FIFO를 중복 집계하지 않는다', async mode => {
     const run = async () => JSON.stringify({ schema: 1, mode, paused: false, slots: [{ name: 'main', running: null, waiting: [], turns: null }] });
     const read = vi.fn(async () => null);
-    const result = await new HeavyReader(run, Date.now, undefined, read).get();
+    const slots = vi.fn(async () => 3);
+    const result = await new HeavyReader(run, Date.now, undefined, read, slots).get();
+    expect(heavyResultSchema.parse(result).configuredSlots).toBe(mode === 'compat' ? 3 : undefined);
+    expect(slots).toHaveBeenCalledTimes(mode === 'compat' ? 1 : 0);
     expect(read).toHaveBeenCalledTimes(mode === 'compat' ? 1 : 0);
     expect(heavyResultSchema.parse(result).verification).toBe(mode === 'compat' ? null : undefined);
     expect(result.status).toBe('ok');
