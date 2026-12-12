@@ -9,7 +9,7 @@ vi.mock('@getpaseo/plugin/client', async importOriginal => ({ ...await importOri
 vi.mock('../client/heavy-data', () => ({ useHeavy: hooks.heavy }));
 import { LONG_RUN_SECONDS, CARD_INTERVAL, HeavyCard, HeavyTrailing, SIDEBAR_INTERVAL, duration, heavyRunning, heavySummary, orderedWaiting } from '../client/heavy';
 
-const theme = { colors: { foreground: '#eee', foregroundMuted: '#888', surface1: '#222', surface2: '#333', border: '#444', statusWarning: '#aa0' } } as never;
+const theme = { colors: { accent: '#aaf', foreground: '#eee', foregroundMuted: '#888', surface1: '#222', surface2: '#333', border: '#444', statusWarning: '#aa0' } } as never;
 const item = (id: string, queued: number | null, state = 'alive', supervisor: string | null = `sup-${id}`): HeavyItem => ({ id, pid: 1, directory: null, supervisor, queued, state });
 const now = 10_000_000; // 10,000초
 const slot = (over: Partial<HeavySlot> = {}): HeavySlot => ({ name: 'main', running: { ...item('RUN', 1000), started: 9400 },
@@ -198,5 +198,44 @@ describe('검증 슬롯', () => {
     const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
     expect(shown).toContain('검증 슬롯 확인 불가');
     expect(shown).not.toContain('비어 있음');
+  });
+});
+
+describe('슬롯 요약', () => {
+  const data = { ...ok([slot({ running: null, waiting: [] })], false, 'compat'), configuredSlots: 3,
+    verification: { capacity: 3, waiting: 1, firstWaiting: { issue: '12', long: true, queued: now - 60000 },
+      running: [{ slot: 3, long: false, started: now }] } };
+  it('일반 heavy가 비어 있어도 양쪽을 먼저 보여 주고 상세를 열면 실제 슬롯과 첫 대기를 보인다', async () => {
+    hooks.heavy.mockReturnValue({ data, failed: false });
+    const r = await render(<HeavyCard theme={theme} hostId="h" />);
+    for (const value of ['일반 heavy', '0/3', '빈자리 3', '검증 슬롯', '1/3', '빈자리 2', '대기 1']) expect(texts(r)).toContain(value);
+    expect(hooks.list).not.toHaveBeenCalled();
+    const button = () => r.root.findByProps({ accessibilityLabel: '슬롯 상세' });
+    await act(async () => button().props.onPress());
+    expect(texts(r)).toContain('슬롯 3');
+    expect(texts(r)).toContain('최장 대기 · 긴 검증 · #12 · 1분');
+    await act(async () => button().props.onPress());
+    expect(texts(r)).not.toContain('슬롯 3');
+  });
+  it('이전 값과 설정 조회 불가를 구분한다', async () => {
+    hooks.heavy.mockReturnValue({ data: { ...data, configuredSlots: null, verification: null }, failed: true });
+    const shown = texts(await render(<HeavyCard theme={theme} hostId="h" />));
+    expect(shown).toContain('설정 확인 불가');
+    expect(shown).toContain('검증 슬롯 확인 불가');
+    expect(shown.some(s => s.startsWith('이전 값'))).toBe(true);
+  });
+  it('축소된 상한 밖에서 실행 중인 검증도 점유 막대에 포함한다', async () => {
+    hooks.heavy.mockReturnValue({ data: { ...data, verification: { ...data.verification, capacity: 1 } }, failed: false });
+    const r = await render(<HeavyCard theme={theme} hostId="h" />);
+    const meter = r.root.findByProps({ accessibilityLabel: '검증 슬롯 점유 1/1, 빈자리 0, 대기 1' });
+    expect(meter.findAll(node => node.props.style?.height === 7 && node.props.style.backgroundColor === '#aaf')).toHaveLength(1);
+  });
+  it('설정 조회 실패 시에도 사이드바에서 일반 실행 수를 유지한다', async () => {
+    hooks.heavy.mockReturnValue({ data: { ...ok([slot({ waiting: [] })], false, 'compat'), configuredSlots: null }, failed: false });
+    expect(texts(await render(<HeavyTrailing theme={theme} />))).toEqual(['heavy 1/—']);
+  });
+  it('사이드바에도 두 점유 수를 함께 보인다', async () => {
+    hooks.heavy.mockReturnValue({ data, failed: false });
+    expect(texts(await render(<HeavyTrailing theme={theme} />))).toEqual(['heavy 0/3 · 검증 1/3 · 대기 1']);
   });
 });

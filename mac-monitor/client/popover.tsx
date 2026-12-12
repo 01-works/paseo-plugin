@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { useRpc, type PluginHostProps } from '@getpaseo/plugin/client';
+import { HeavyCard } from './heavy';
+import { useRpc, type PluginHostProps, type PluginSurfaceProps } from '@getpaseo/plugin/client';
 import { ScrollView } from '@getpaseo/plugin/client/react-native';
 import { hostInfoRpc, type Snapshot } from '../shared/contracts';
 import { emptySnapshot } from '../shared/compute';
@@ -72,7 +73,7 @@ function AppRanking({ snapshot: s, theme, canInspect, onSelect, tab, setTab, com
   </Card>;
 }
 
-export function Details({ snapshot, theme, layout, host, name, error, onRefresh, refreshing = false, canInspect = true }: PluginHostProps & { snapshot?: Snapshot; name: string; error?: string; onRefresh?: () => void; refreshing?: boolean; canInspect?: boolean }) {
+export function Details({ navigation, snapshot, theme, layout, host, name, error, onRefresh, refreshing = false, canInspect = true }: PluginHostProps & { navigation?: PluginSurfaceProps['navigation']; snapshot?: Snapshot; name: string; error?: string; onRefresh?: () => void; refreshing?: boolean; canInspect?: boolean }) {
   const [selection, select] = useState<{ group: string; mode: 'processes' | 'terminate' } | null>(null);
   const [tab, setTab] = useState<'cpu' | 'memory'>('cpu');
   const [cleanup, setCleanup] = useState(false);
@@ -114,6 +115,7 @@ export function Details({ snapshot, theme, layout, host, name, error, onRefresh,
       </Pressable> : null}
       </View>
     </View>
+    <HeavyCard key={host.id} theme={theme} hostId={host.id} navigation={navigation} />
     {error ? <Card theme={theme}><Text selectable style={{ color: c.foregroundMuted }}>RPC 연결 오류: {error}</Text></Card> : null}
     <Card theme={theme} style={{ gap: 16 }}>
       <View style={{ gap: 8 }}>
