@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import type { PluginSurfaceProps } from '@getpaseo/plugin/client';
-import type { HeavyItem, HeavyQueue, HeavySlot } from '../shared/heavy';
+import type { HeavyItem, HeavyQueue, HeavyResult, HeavySlot } from '../shared/heavy';
 import { useAgentNames } from './agents';
 import { useHeavy } from './heavy-data';
 import { findWorkspace, useWorkspaces, type WorkspaceInfo } from './workspaces';
@@ -119,6 +119,32 @@ function Slots({ theme, hostId, navigation, slots, now }: { theme: Theme; hostId
   </>;
 }
 
+function Verification({ theme, data, now }: { theme: Theme; data: HeavyResult['verification']; now: number }) {
+  if (data === undefined) return null;
+  const c = theme.colors;
+  if (data === null) return <Text style={{ color: c.statusWarning }}>검증 슬롯 확인 불가</Text>;
+  const { capacity, running, waiting } = data;
+  const slots = Array.from({ length: capacity }, (_, i) => i + 1);
+  // 설정 축소 직후에는 상한 밖에서 아직 끝나지 않은 작업도 보인다.
+  for (const run of running) if (run.slot > capacity) slots.push(run.slot);
+  return <View style={{ borderTopWidth: 1, borderColor: c.border, paddingTop: 10, gap: 6 }}>
+    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <Text style={{ color: c.foreground, fontWeight: '600', flexGrow: 1 }}>검증 슬롯</Text>
+      <Badge theme={theme} label={`점유 ${running.length}/${capacity}`} />
+      <Badge theme={theme} label={`대기 ${waiting}`} />
+    </View>
+    {slots.map(slot => {
+      const run = running.find(item => item.slot === slot);
+      return <View key={slot} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <Text style={{ color: c.foregroundMuted }}>슬롯 {slot}</Text>
+        <Text style={{ color: run ? c.foreground : c.foregroundMuted, flexGrow: 1 }}>{run
+          ? [run.long ? '긴 검증' : '짧은 검증', run.issue && '#' + run.issue].filter(Boolean).join(' · ') : '비어 있음'}</Text>
+        {run?.started != null ? <Text style={{ color: c.foregroundMuted }}>{duration((now - run.started) / 1000)}</Text> : null}
+      </View>;
+    })}
+  </View>;
+}
+
 export function HeavyCard({ theme, hostId, navigation }: { theme: Theme; hostId: string; navigation?: PluginSurfaceProps['navigation'] }) {
   const { data, failed } = useHeavy(CARD_INTERVAL);
   const c = theme.colors;
@@ -137,6 +163,7 @@ export function HeavyCard({ theme, hostId, navigation }: { theme: Theme; hostId:
     </View>
     {data.queue ? <Slots theme={theme} hostId={hostId} navigation={navigation} slots={data.queue.slots} now={data.sampledAt} />
       : <Text style={{ color: c.foregroundMuted }}>{data.status === 'unsupported' ? '이 기기의 yw-heavy가 현황 조회를 지원하지 않음' : '대기열 확인 불가'}</Text>}
+    <Verification theme={theme} data={data.verification} now={data.sampledAt} />
   </Card>;
 }
 
@@ -145,6 +172,10 @@ export function HeavyTrailing({ theme }: { theme: Theme }) {
   // 사이드바에는 '이전 값' 표시 자리가 없어, 조회가 실패하면 옛 건수를 보이지 않는다.
   if (failed || !data?.queue) return null;
   const { waiting, oldest } = heavySummary(data.queue, data.sampledAt);
-  if (!waiting) return null;
-  return <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontVariant: ['tabular-nums'] }}>대기 {waiting}{oldest === null ? '' : ` · ${duration(oldest)}`}</Text>;
+  const labels = [];
+  const v = data.verification, active = v && (v.running.length || v.waiting);
+  if (waiting) labels.push(`대기 ${waiting}${active || oldest === null ? '' : ` · ${duration(oldest)}`}`);
+  if (active) labels.push(`검증 ${v.running.length}/${v.capacity}${v.waiting ? ` 대기 ${v.waiting}` : ''}`);
+  if (!labels.length) return null;
+  return <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontVariant: ['tabular-nums'] }}>{labels.join(' · ')}</Text>;
 }
